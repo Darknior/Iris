@@ -9,7 +9,7 @@ import org.joml.Vector4i;
 
 public class CapturedRenderingState {
 
-	public static final CapturedRenderingState INSTANCE = new CapturedRenderingState();
+	public static CapturedRenderingState INSTANCE = new CapturedRenderingState();
 
 	private static final Vector3d ZERO_VECTOR_3d = new Vector3d();
 
