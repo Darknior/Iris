@@ -125,24 +125,48 @@ public class VulkanPackResources implements PackResources {
 		return Int2IntMaps.unmodifiable(indices);
 	}
 
-	public void update(Map<SamplerHeapLayout.Slot, VulkanSamplerHeap.Entry> entries) {
-		for (var entry : entries.entrySet()) {
-			if (this.getLayout().isDraw(entry.getKey())) continue;
-			this.heap.update(this.descriptors.get(entry.getKey()), (VulkanSamplerHeap.ImageSampler) entry.getValue());
+	// Slot aliases are fixed when the shader is linked. Texture views can change on every draw.
+	final class BindingPlan {
+		private final ProgramSamplers.SamplerBinding[] sources;
+		private final DescriptorIndices[] indices;
+		private final VulkanSamplerHeap.Entry[] values;
+		private final int[] draws;
+
+		private BindingPlan(ProgramSamplers samplers, java.util.List<SamplerHeapLayout.Slot> slots) {
+			var positions = new LinkedHashMap<SamplerHeapLayout.Slot, Integer>();
+			var unique = new java.util.ArrayList<ProgramSamplers.SamplerBinding>();
+			for (var sampler : samplers.getSamplers().values()) {
+				var slot = pack.getSlot(sampler.reference());
+				if (positions.putIfAbsent(slot, unique.size()) == null) unique.add(sampler);
+			}
+			sources = unique.toArray(ProgramSamplers.SamplerBinding[]::new);
+			values = new VulkanSamplerHeap.Entry[sources.length];
+			indices = new DescriptorIndices[sources.length];
+			positions.forEach((slot, index) -> {
+				if (!getLayout().isDraw(slot)) indices[index] = descriptors.get(slot);
+			});
+			draws = slots.stream().mapToInt(positions::get).toArray();
+		}
+
+		void refresh() {
+			for (int i = 0; i < sources.length; i++) {
+				var source = sources[i];
+				values[i] = source.texture() == null
+					? new VulkanSamplerHeap.TexelBuffer(source.texelBuffer().getAsLong())
+					: resolve(source.texture().resolve(source.reference().type()));
+			}
+			for (int i = 0; i < indices.length; i++) {
+				if (indices[i] != null) heap.update(indices[i], (VulkanSamplerHeap.ImageSampler) values[i]);
+			}
+		}
+
+		VulkanSamplerHeap.Entry draw(int index) {
+			return values[draws[index]];
 		}
 	}
 
-	void resolve(ProgramSamplers samplers, Map<SamplerHeapLayout.Slot, VulkanSamplerHeap.Entry> entries) {
-		this.getSamplerHeap();
-		entries.clear();
-		for (var sampler : samplers.getSamplers().values()) {
-			var reference = sampler.reference();
-			var slot = this.pack.getSlot(reference);
-			if (entries.containsKey(slot)) continue;
-			entries.put(slot, sampler.texture() == null
-				? new VulkanSamplerHeap.TexelBuffer(sampler.texelBuffer().getAsLong())
-				: this.resolve(sampler.texture().resolve(reference.type())));
-		}
+	BindingPlan plan(ProgramSamplers samplers, java.util.List<SamplerHeapLayout.Slot> slots) {
+		return new BindingPlan(samplers, slots);
 	}
 
 	private VulkanSamplerHeap.ImageSampler resolve(TextureBinding.Resolved binding) {

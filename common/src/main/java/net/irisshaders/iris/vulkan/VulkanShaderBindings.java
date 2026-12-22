@@ -15,13 +15,11 @@ import org.lwjgl.vulkan.VkDescriptorImageInfo;
 import org.lwjgl.vulkan.VkPhysicalDeviceProperties;
 import org.lwjgl.vulkan.VkWriteDescriptorSet;
 
-import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import java.util.List;
 
 public class VulkanShaderBindings {
 	private final ProgramSamplers resources;
-	private final Object2ObjectLinkedOpenHashMap<SamplerHeapLayout.Slot, VulkanSamplerHeap.Entry> entries =
-		new Object2ObjectLinkedOpenHashMap<>();
+	private final VulkanPackResources.BindingPlan bindings;
 	private final VulkanPackResources pack;
 	private final List<SamplerHeapLayout.Slot> drawSlots;
 	private final List<ShaderResourceLayout.Descriptor> drawResources;
@@ -47,13 +45,13 @@ public class VulkanShaderBindings {
 		var plan = resources.getBindingPlan();
 		this.drawSlots = plan.slots().stream().filter(slot -> plan.heap().isDraw(slot) && types.contains(slot.type())).toList();
 		this.drawLayout = this.pack.getSamplerHeap().drawLayout(shader.layout().descriptors());
+		this.bindings = this.pack.plan(resources, this.drawSlots);
 	}
 
 	public long drawLayout() { return this.drawLayout; }
 
 	public void bind(VkCommandBuffer command, long layout, int bindPoint, DrawUniforms uniforms) {
-		this.pack.resolve(this.resources, entries);
-		this.pack.update(entries);
+		this.bindings.refresh();
 		var heap = this.pack.getSamplerHeap();
 		heap.bind(command, bindPoint);
 		int count = this.drawSlots.size() + this.drawResources.size();
@@ -69,13 +67,13 @@ public class VulkanShaderBindings {
 					element = 0;
 				}
 				var write = writes.get(i).sType$Default().dstBinding(slot.type().binding()).dstArrayElement(element++).descriptorCount(1);
-				if (entries.get(slot) instanceof VulkanSamplerHeap.ImageSampler(long imageView, long sampler, int imageLayout)) {
+				if (bindings.draw(i) instanceof VulkanSamplerHeap.ImageSampler(long imageView, long sampler, int imageLayout)) {
 					var info = VkDescriptorImageInfo.calloc(1, stack);
 					info.get(0).imageView(imageView).sampler(sampler).imageLayout(imageLayout);
 					write.descriptorType(VK10.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).pImageInfo(info);
 				} else {
 					write.descriptorType(VK10.VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER)
-						.pTexelBufferView(stack.longs(((VulkanSamplerHeap.TexelBuffer) entries.get(slot)).bufferView()));
+						.pTexelBufferView(stack.longs(((VulkanSamplerHeap.TexelBuffer) bindings.draw(i)).bufferView()));
 				}
 			}
 			for (int i = 0; i < this.drawResources.size(); i++) {
