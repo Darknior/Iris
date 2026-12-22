@@ -1,3 +1,15 @@
+# Iris for Couchcraft Omega
+
+This experimental fork of [IrisShaders/Iris](https://github.com/IrisShaders/Iris) pairs with [Darknior/CouchcraftOmega](https://github.com/Darknior/CouchcraftOmega). Each local camera gets its own rendering pipeline and temporal history. The Vulkan changes reuse lookup tables while refreshing texture handles on each draw.
+
+The tested Minecraft 26.3 build uses Iris 1.12.3, Sodium 0.9.4 and Complementary Unbound 5.10.1. See the [build notes and measurements](https://github.com/Darknior/minecraft-lab-batocera/tree/codex/shared-terrain/docs/benchmarks).
+
+**Independent shadows are enabled.** The [terrain shadow experiment](https://github.com/Darknior/Iris/tree/codex/terrain-shadows) reduced frame rate in our four-player stress test. See the [comparison](https://github.com/Darknior/minecraft-lab-batocera/tree/codex/terrain-shadows/docs/benchmarks).
+
+---
+
+## Upstream Iris documentation
+
 ![Iris: An open-source shaders mod compatible with OptiFine shader packs](docs/banner.png)
 
 # Iris
