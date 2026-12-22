@@ -8,6 +8,7 @@ import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer;
 import net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderMatrices;
+import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses;
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider;
 import net.caffeinemc.mods.sodium.client.util.FogStorage;
 import net.caffeinemc.mods.sodium.client.util.SodiumChunkSection;
@@ -155,6 +156,7 @@ public class ShadowRenderer {
 
 		this.fov = shadowDirectives.getFov();
 		this.targets = shadowRenderTargets;
+		TerrainShadows.register(pipeline, this);
 
 		if (shadow != null) {
 			// Assume that the shader pack is doing voxelization if a geometry shader is detected.
@@ -192,6 +194,8 @@ public class ShadowRenderer {
 		// Determine the camera position
 		Vector3d cameraPos = CameraUniforms.getUnshiftedCameraPosition();
 
+		var shared = TerrainShadows.select(cameraPos, getShadowAngle());
+		if (shared != null) return shared.relativeTo(cameraPos);
 		double cameraX = cameraPos.x;
 		double cameraY = cameraPos.y;
 		double cameraZ = cameraPos.z;
@@ -390,7 +394,13 @@ public class ShadowRenderer {
 
 		profiler.push("initialize frustum");
 
-		terrainFrustumHolder = createShadowFrustum(renderDistanceMultiplier, terrainFrustumHolder);
+		var group = TerrainShadows.current(this);
+		if (group != null && group.producer()) {
+			double range = renderDistanceMultiplier < 0 ? IrisVideoSettings.shadowDistance * 16 : halfPlaneLength * renderDistanceMultiplier;
+			terrainFrustumHolder.setInfo(new BoxCullingFrustum(new BoxCuller(range + 16)), "Shared terrain", "Distance");
+		} else {
+			terrainFrustumHolder = createShadowFrustum(renderDistanceMultiplier, terrainFrustumHolder);
+		}
 
 		FRUSTUM = terrainFrustumHolder.getFrustum();
 
@@ -464,14 +474,29 @@ public class ShadowRenderer {
 			// Render all opaque terrain unless pack requests not to
 			if (shouldRenderTerrain) {
 				pipeline.setPhase(WorldRenderingPhase.TERRAIN_SOLID);
-				try (RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder()
-					.createRenderPass(() -> "Terrain", Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTextureView(),
-						Optional.empty(), Minecraft.getInstance().gameRenderer.mainRenderTarget().getDepthTextureView(),
-						OptionalDouble.empty())) {
-					sections.renderGroup(ChunkSectionLayerGroup.OPAQUE, renderPass, theSampler, atlas, false);
+				var matrices = ((LevelRendererExtension) levelRenderer).sodium$getMatrices();
+				var fog = ((FogStorage) client.gameRenderer).sodium$getFogParameters();
+				boolean publish = group != null && group.producer();
+				boolean reuse = group != null && group.source != null;
+				if (reuse) group.source.copy(targets, false);
+				if (!reuse) {
+					try (var pass = terrainPass(client)) {
+						if (publish) {
+							sodiumWorldRenderer.renderLayer(matrices, DefaultTerrainRenderPasses.SOLID,
+								cameraX, cameraY, cameraZ, fog, theSampler, pass, null);
+						} else {
+							sections.renderGroup(ChunkSectionLayerGroup.OPAQUE, pass, theSampler, atlas, false);
+						}
+					}
+					if (publish) group.publish(targets, MODELVIEW);
+				}
+				if (publish || reuse) {
+					try (var pass = terrainPass(client)) {
+						sodiumWorldRenderer.renderLayer(matrices, DefaultTerrainRenderPasses.CUTOUT,
+							cameraX, cameraY, cameraZ, fog, theSampler, pass, null);
+					}
 				}
 				pipeline.setPhase(WorldRenderingPhase.NONE);
-
 			}
 			if (!ShadowRenderCallbacks.isEmpty()) {
 				profiler.popPush("iris_shadow_callbacks");
@@ -799,7 +824,25 @@ public class ShadowRenderer {
 		return (shouldRenderBlockEntities || shouldRenderLightBlockEntities) ? renderedShadowBlockEntities + "" : "disabled by pack"; // TODO: + "/" + MinecraftClient.getInstance().world.blockEntities.size();
 	}
 
+	private static RenderPass terrainPass(Minecraft client) {
+		var target = client.gameRenderer.mainRenderTarget();
+		return RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Terrain",
+			target.getColorTextureView(), Optional.empty(), target.getDepthTextureView(), OptionalDouble.empty());
+	}
+
+	boolean compatible(ShadowRenderer other) {
+		return resolution == other.resolution && halfPlaneLength == other.halfPlaneLength
+			&& nearPlane == other.nearPlane && farPlane == other.farPlane && sunPathRotation == other.sunPathRotation
+			&& targets.getNumColorTextures() == other.targets.getNumColorTextures();
+	}
+
+	boolean shareable() {
+		return !packHasVoxelization && !shouldRenderDH && shouldRenderTerrain && fov == null
+			&& halfPlaneLength >= 64 && ShadowRenderCallbacks.isEmpty();
+	}
+
 	public void destroy() {
+		TerrainShadows.remove(pipeline);
 		this.featureRenderDispatcher.close();
 		this.buffers.close();
 	}

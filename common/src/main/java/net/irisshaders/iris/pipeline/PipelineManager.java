@@ -20,6 +20,7 @@ public class PipelineManager {
 	private final Map<Integer, WorldRenderingPipeline> last = new HashMap<>();
 	private final Map<Integer, CapturedRenderingState> states = new HashMap<>();
 	private int slot;
+	public int currentSlot() { return slot; }
 	private NamespacedId primaryDimension;
 
 	public static void prepareGuest() {

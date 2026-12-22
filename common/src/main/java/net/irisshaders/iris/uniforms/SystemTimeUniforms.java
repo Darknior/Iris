@@ -43,6 +43,7 @@ public final class SystemTimeUniforms {
 		}
 
 		public void beginFrame() {
+			net.irisshaders.iris.shadows.TerrainShadows.beginView();
 			count = (count + 1) % 720720;
 		}
 
