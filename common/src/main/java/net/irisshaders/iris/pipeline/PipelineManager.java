@@ -20,6 +20,17 @@ public class PipelineManager {
 	private final Map<Integer, WorldRenderingPipeline> last = new HashMap<>();
 	private final Map<Integer, CapturedRenderingState> states = new HashMap<>();
 	private int slot;
+	private NamespacedId primaryDimension;
+
+	public static void prepareGuest() {
+		PipelineManager pm = Iris.getPipelineManager();
+		if (pm.slot == 0 || pm.primaryDimension == null || Iris.getCurrentPack().isEmpty()) return;
+		var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		if (target == null || target.getDepthTexture() == null) return;
+		long start = System.nanoTime();
+		pm.preparePipeline(pm.primaryDimension);
+		if (Boolean.getBoolean("couchcraft.traceJoins")) Iris.logger.info("Prepared view {} in {} ms", pm.slot, (System.nanoTime() - start) / 1_000_000);
+	}
 
 	// Minecraft changes the active player on the render thread, including nested scopes.
 	public static void selectView(int slot) {
@@ -54,6 +65,7 @@ public class PipelineManager {
 	}
 
 	public WorldRenderingPipeline preparePipeline(NamespacedId currentDimension) {
+		if (slot == 0) primaryDimension = currentDimension;
 		var pipelinesPerDimension = views.computeIfAbsent(slot, ignored -> new HashMap<>());
 		WorldRenderingPipeline cached = pipelinesPerDimension.get(currentDimension);
 		if (cached == null) {
@@ -122,6 +134,7 @@ public class PipelineManager {
 		}));
 
 		views.clear();
+		primaryDimension = null;
 		last.clear();
 		pipeline = null;
 		versionCounterForSodiumShaderReload++;
