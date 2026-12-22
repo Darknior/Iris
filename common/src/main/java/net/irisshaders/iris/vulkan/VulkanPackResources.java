@@ -132,16 +132,17 @@ public class VulkanPackResources implements PackResources {
 		}
 	}
 
-	public Map<SamplerHeapLayout.Slot, VulkanSamplerHeap.Entry> resolve(ProgramSamplers samplers) {
+	void resolve(ProgramSamplers samplers, Map<SamplerHeapLayout.Slot, VulkanSamplerHeap.Entry> entries) {
 		this.getSamplerHeap();
-		var entries = new LinkedHashMap<SamplerHeapLayout.Slot, VulkanSamplerHeap.Entry>();
+		entries.clear();
 		for (var sampler : samplers.getSamplers().values()) {
 			var reference = sampler.reference();
-			entries.computeIfAbsent(this.pack.getSlot(reference), slot -> sampler.texture() == null
+			var slot = this.pack.getSlot(reference);
+			if (entries.containsKey(slot)) continue;
+			entries.put(slot, sampler.texture() == null
 				? new VulkanSamplerHeap.TexelBuffer(sampler.texelBuffer().getAsLong())
 				: this.resolve(sampler.texture().resolve(reference.type())));
 		}
-		return entries;
 	}
 
 	private VulkanSamplerHeap.ImageSampler resolve(TextureBinding.Resolved binding) {

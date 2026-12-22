@@ -15,10 +15,13 @@ import org.lwjgl.vulkan.VkDescriptorImageInfo;
 import org.lwjgl.vulkan.VkPhysicalDeviceProperties;
 import org.lwjgl.vulkan.VkWriteDescriptorSet;
 
+import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import java.util.List;
 
 public class VulkanShaderBindings {
 	private final ProgramSamplers resources;
+	private final Object2ObjectLinkedOpenHashMap<SamplerHeapLayout.Slot, VulkanSamplerHeap.Entry> entries =
+		new Object2ObjectLinkedOpenHashMap<>();
 	private final VulkanPackResources pack;
 	private final List<SamplerHeapLayout.Slot> drawSlots;
 	private final List<ShaderResourceLayout.Descriptor> drawResources;
@@ -49,7 +52,7 @@ public class VulkanShaderBindings {
 	public long drawLayout() { return this.drawLayout; }
 
 	public void bind(VkCommandBuffer command, long layout, int bindPoint, DrawUniforms uniforms) {
-		var entries = this.pack.resolve(this.resources);
+		this.pack.resolve(this.resources, entries);
 		this.pack.update(entries);
 		var heap = this.pack.getSamplerHeap();
 		heap.bind(command, bindPoint);
