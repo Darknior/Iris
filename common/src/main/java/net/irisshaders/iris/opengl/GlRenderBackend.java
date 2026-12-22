@@ -1,5 +1,6 @@
 package net.irisshaders.iris.opengl;
 
+import net.irisshaders.iris.backend.SharedResources;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
@@ -247,10 +248,16 @@ public class GlRenderBackend implements RenderBackend {
 	}
 
 	public static class GlPackResources implements PackResources {
-		private final Map<GlSampler.Description, GlSampler> samplers = new HashMap<>();
+		private static final SharedResources<GlSampler.Description, GlSampler> SHARED = new SharedResources<>("glSampler");
+		private final Object device = RenderSystem.getDevice();
+		private final GlSampler[] samplers = new GlSampler[32];
+		private boolean closed;
 
 		public int getSampler(GlSampler.Description state) {
-			return this.samplers.computeIfAbsent(state, GlSampler::new).getId();
+			if (closed) throw new IllegalStateException("GL pack closed");
+			int i = SharedResources.index(state);
+			if (samplers[i] == null) samplers[i] = SHARED.retain(device, state, GlSampler::new);
+			return samplers[i].getId();
 		}
 
 		@Override
@@ -259,8 +266,11 @@ public class GlRenderBackend implements RenderBackend {
 
 		@Override
 		public void close() {
-			this.samplers.values().forEach(GlSampler::close);
-			this.samplers.clear();
+			if (closed) return;
+			closed = true;
+			for (var sampler : samplers) {
+				if (sampler != null) SHARED.release(device, sampler.description(), (key, value) -> value.close());
+			}
 		}
 	}
 }

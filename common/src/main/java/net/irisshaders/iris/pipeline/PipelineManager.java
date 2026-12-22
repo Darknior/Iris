@@ -23,13 +23,23 @@ public class PipelineManager {
 	private NamespacedId primaryDimension;
 
 	public static void prepareGuest() {
+		prepareGuestStep(true);
+	}
+
+	public static boolean prepareGuestStep(boolean build) {
 		PipelineManager pm = Iris.getPipelineManager();
-		if (pm.slot == 0 || pm.primaryDimension == null || Iris.getCurrentPack().isEmpty()) return;
+		var pack = Iris.getCurrentPack();
+		if (pm.slot == 0 || pm.primaryDimension == null || pack.isEmpty()) return false;
+		if (!build) {
+			pack.get().getProgramSet(pm.primaryDimension);
+			return true;
+		}
 		var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-		if (target == null || target.getDepthTexture() == null) return;
+		if (target == null || target.getDepthTexture() == null) return false;
 		long start = System.nanoTime();
 		pm.preparePipeline(pm.primaryDimension);
 		if (Boolean.getBoolean("couchcraft.traceJoins")) Iris.logger.info("Prepared view {} in {} ms", pm.slot, (System.nanoTime() - start) / 1_000_000);
+		return true;
 	}
 
 	// Minecraft changes the active player on the render thread, including nested scopes.

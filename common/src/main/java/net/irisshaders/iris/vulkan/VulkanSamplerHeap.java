@@ -1,5 +1,6 @@
 package net.irisshaders.iris.vulkan;
 
+import net.irisshaders.iris.backend.SharedResources;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer;
@@ -31,7 +32,9 @@ import static net.irisshaders.iris.vulkan.VulkanChecks.check;
 
 public class VulkanSamplerHeap implements AutoCloseable {
 	private final VkDevice device;
-	private final Object2LongMap<GlSampler.Description> samplers = new Object2LongOpenHashMap<>();
+	private static final SharedResources<GlSampler.Description, Long> SHARED = new SharedResources<>("vkSampler");
+	private final GlSampler.Description[] states = new GlSampler.Description[32];
+	private final long[] handles = new long[32];
 	private final VulkanHeapLayout layout;
 	private int imageCount;
 	private final Long2IntMap samplerIndices = new Long2IntOpenHashMap();
@@ -287,8 +290,9 @@ public class VulkanSamplerHeap implements AutoCloseable {
 			VK10.vkDestroyDescriptorPool(this.device, this.pool, null);
 			this.pool = 0;
 		}
-		this.samplers.values().forEach(sampler -> VK10.vkDestroySampler(this.device, sampler, null));
-		this.samplers.clear();
+		for (var state : states) {
+			if (state != null) SHARED.release(device, state, (key, handle) -> VK10.vkDestroySampler(device, handle, null));
+		}
 		VK10.vkDestroyPipelineLayout(this.device, this.graphicsLayout, null);
 		VK10.vkDestroyPipelineLayout(this.device, this.computeLayout, null);
 		this.graphicsLayout = this.computeLayout = 0;
@@ -303,7 +307,13 @@ public class VulkanSamplerHeap implements AutoCloseable {
 	}
 
 	public long sampler(GlSampler.Description description) {
-		return this.samplers.computeLongIfAbsent(description, this::createSampler);
+		if (closed) throw new IllegalStateException("Sampler heap closed");
+		int i = SharedResources.index(description);
+		if (handles[i] == 0) {
+			handles[i] = SHARED.retain(device, description, this::createSampler);
+			states[i] = description;
+		}
+		return handles[i];
 	}
 
 	private long createSampler(GlSampler.Description state) {

@@ -29,6 +29,8 @@ public class GlShaderBindings implements AutoCloseable {
 	public final int program;
 	public final PatchedShader source;
 	private final Object2IntMap<String> bindings;
+	private final ShaderResourceLayout.Descriptor[] descriptors;
+	private final int[] units;
 	private final String name;
 	private final Object2IntMap<PatchShaderType> shaders = new Object2IntAVLTreeMap<>();
 	private boolean ready;
@@ -47,6 +49,9 @@ public class GlShaderBindings implements AutoCloseable {
 			this.bindings.put(descriptor.name(), counts[kind]);
 			counts[kind] += descriptor.count();
 		}
+		this.descriptors = input.layout().descriptors().toArray(ShaderResourceLayout.Descriptor[]::new);
+		this.units = new int[descriptors.length];
+		for (int i = 0; i < descriptors.length; i++) units[i] = bindings.getInt(descriptors[i].name());
 		var sources = this.source.sources();
 		this.program = GlStateManager.glCreateProgram();
 		this.looseUniforms = new GlLooseUniforms(this.program);
@@ -159,8 +164,7 @@ public class GlShaderBindings implements AutoCloseable {
 	public void bind(ProgramSamplers resources, DrawUniforms uniforms) {
 		this.finishCompilation();
 		GlStateManager._glUseProgram(this.program);
-		var buffers = resources.getPackSamplers().getBufferBindings(this.source.layout());
-		buffers.putAll(uniforms.uniformBuffers());
+		var buffers = uniforms.uniformBuffers();
 
 		var frame = uniforms.frameUniforms();
 		if (frame != null && (this.frameUniforms != frame || this.frameRevision != frame.revision())) {
@@ -173,13 +177,23 @@ public class GlShaderBindings implements AutoCloseable {
 
 		var nativePack = (GlRenderBackend.GlPackResources) resources.getPackSamplers().getResources();
 
-		for (var descriptor : this.source.layout().descriptors()) {
-			int binding = this.bindings.getInt(descriptor.name());
+		for (int d = 0; d < descriptors.length; d++) {
+			var descriptor = descriptors[d];
+			int binding = units[d];
 
 			switch (descriptor.kind()) {
 				case UNIFORM_BUFFER, STORAGE_BUFFER -> {
 					var slices = buffers.get(descriptor.name());
 
+					if (slices == null && descriptor.kind() == ShaderResourceLayout.Kind.STORAGE_BUFFER) {
+						int first = descriptor.originalBinding() == null ? 0 : descriptor.originalBinding();
+						for (int i = 0; i < descriptor.count(); i++) {
+							var slice = resources.getPackSamplers().getStorageBuffer(Math.addExact(first, i)).slice();
+							GL30C.glBindBufferRange(GL43C.GL_SHADER_STORAGE_BUFFER, binding + i,
+								((GlBuffer) slice.buffer()).handle(), slice.offset(), slice.length());
+						}
+						continue;
+					}
 					if (slices == null && descriptor.name().equals("iris_SodiumPushConstants")) {
 						continue;
 					}

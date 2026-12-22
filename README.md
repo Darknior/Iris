@@ -1,6 +1,6 @@
 # Iris for CouchcraftOmegaIris
 
-[Download Iris for Lab 0.1.0](https://github.com/Darknior/Iris/releases/tag/lab-v0.1.0) · [Matching Couchcraft Iris mod](https://github.com/Darknior/CouchcraftOmegaIris/releases/tag/lab-v0.1.0)
+[Download Iris for Lab 0.2.0](https://github.com/Darknior/Iris/releases/tag/lab-v0.2.0) · [Matching Couchcraft Iris mod](https://github.com/Darknior/CouchcraftOmegaIris/releases/tag/lab-v0.2.0)
 
 This experimental fork of [IrisShaders/Iris](https://github.com/IrisShaders/Iris) pairs with [Darknior/CouchcraftOmegaIris](https://github.com/Darknior/CouchcraftOmegaIris). Each local camera gets its own rendering pipeline and temporal history. The Vulkan changes reuse lookup tables while refreshing texture handles on each draw.
 
@@ -9,6 +9,24 @@ The tested Minecraft 26.3 build uses Iris 1.12.3, Sodium 0.9.4 and Complementary
 **Independent shadows are enabled.** The [terrain shadow experiment](https://github.com/Darknior/Iris/tree/codex/terrain-shadows) reduced frame rate in our four-player stress test. See the [comparison](https://github.com/Darknior/Bato-Minecraft/tree/codex/terrain-shadows/docs/benchmarks).
 
 ---
+
+## What changed in the multi-view fork
+
+| Stage | Work done |
+| --- | --- |
+| Per-camera rendering | Separate pipeline, captured render state and temporal history per player and dimension. |
+| Guest preparation | Resolve shader programs before building the next view. Wait for the previous guest to settle. |
+| Resource lifetime | Share immutable PNG textures, deterministic noise and matching samplers on one device. Free them after the last view releases them. |
+| OpenGL | Precompute binding indices and read the current storage buffer slice for each draw. |
+| Vulkan | Reuse binding lookups and descriptor values when resolved handles still match. Refresh changed handles. |
+
+![OpenGL and Vulkan split-screen performance and 99th percentile frame times](docs/multiview/iris.png)
+
+**Results depend on the backend.** In the earlier 22-second tests, the OpenGL build with both changes reached 52.21 and 52.39 FPS. Its baselines measured 40.85 and 47.01. Vulkan measured 48.49 against 51.67 and 50.09. The Vulkan P99 improved to 34.19 ms from 36.12 and 36.45 ms. There is no consistent average FPS gain across both backends.
+
+In the separate 60-second release check, the final JAR reached 53.16 and 58.31 FPS on OpenGL and 51.66 FPS on Vulkan. The full-game comparison includes CPU and terrain changes. It cannot isolate Iris alone.
+
+[Pool tests and measurements](docs/multiview/README.md) · [Full progression and repeat runs](https://github.com/Darknior/CouchcraftOmegaIris/tree/lab-v0.2.0/docs/progression) · [Build the tested pair](https://github.com/Darknior/Bato-Minecraft/tree/v0.2.0/tools/iris)
 
 ## Upstream Iris documentation
 

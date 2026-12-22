@@ -79,7 +79,7 @@ public class VulkanPackResources implements PackResources {
 				Comparator.<Map.Entry<SamplerHeapLayout.Slot, TextureBinding>>comparingInt(entry -> samplerOrder(entry.getKey(), entry.getValue()))
 					.thenComparingInt(entry -> entry.getKey().type().ordinal()).thenComparingInt(entry -> entry.getKey().index())).toList();
 			for (var entry : ordered) {
-				var sampled = this.resolve(entry.getValue().resolve(entry.getKey().type()));
+				var sampled = this.resolve(entry.getValue().resolve(entry.getKey().type()), null);
 				this.descriptors.put(entry.getKey(), new DescriptorIndices(this.heap.addImage(sampled), this.heap.addSampler(sampled.sampler())));
 			}
 			this.storageBuffers.values().forEach(buffer -> this.buffers.put(buffer, this.heap.addBuffer(buffer)));
@@ -151,9 +151,14 @@ public class VulkanPackResources implements PackResources {
 		void refresh() {
 			for (int i = 0; i < sources.length; i++) {
 				var source = sources[i];
-				values[i] = source.texture() == null
-					? new VulkanSamplerHeap.TexelBuffer(source.texelBuffer().getAsLong())
-					: resolve(source.texture().resolve(source.reference().type()));
+				if (source.texture() == null) {
+					long view = source.texelBuffer().getAsLong();
+					if (!(values[i] instanceof VulkanSamplerHeap.TexelBuffer old) || old.bufferView() != view) {
+						values[i] = new VulkanSamplerHeap.TexelBuffer(view);
+					}
+				} else {
+					values[i] = resolve(source.texture().resolve(source.reference().type()), values[i]);
+				}
 			}
 			for (int i = 0; i < indices.length; i++) {
 				if (indices[i] != null) heap.update(indices[i], (VulkanSamplerHeap.ImageSampler) values[i]);
@@ -169,10 +174,11 @@ public class VulkanPackResources implements PackResources {
 		return new BindingPlan(samplers, slots);
 	}
 
-	private VulkanSamplerHeap.ImageSampler resolve(TextureBinding.Resolved binding) {
+	private VulkanSamplerHeap.ImageSampler resolve(TextureBinding.Resolved binding, VulkanSamplerHeap.Entry previous) {
 		long view = binding.image() == null ? ((VulkanGpuTextureView) binding.texture()).vkImageView() : binding.image().getView();
 		long sampler = binding.nativeSampler() == null ? this.heap.sampler(
 			binding.sampler()) : ((VulkanGpuSampler) binding.nativeSampler()).vkSampler();
+		if (previous instanceof VulkanSamplerHeap.ImageSampler old && old.imageView() == view && old.sampler() == sampler) return old;
 		return new VulkanSamplerHeap.ImageSampler(view, sampler, VK10.VK_IMAGE_LAYOUT_GENERAL);
 	}
 

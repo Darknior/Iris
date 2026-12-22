@@ -1,0 +1,11 @@
+run,resource,first,second,third,fourth,released
+vkB,png,3,3,3,3,3
+vkB,vkSampler,6,6,6,6,6
+glB,glSampler,5,5,5,5,5
+glB,png,3,3,3,3,3
+glC,glSampler,5,5,5,5,5
+glC,png,3,3,3,3,3
+vkC,png,3,3,3,3,3
+vkC,vkSampler,6,6,6,6,6
+glR,glSampler,5,5,5,5,5
+glR,png,3,3,3,3,3
