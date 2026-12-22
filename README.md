@@ -1,5 +1,7 @@
 # Iris for Couchcraft Omega
 
+[Download Iris for Lab 0.1.0](https://github.com/Darknior/Iris/releases/tag/lab-v0.1.0) · [Matching Couchcraft Iris mod](https://github.com/Darknior/CouchcraftOmega/releases/tag/lab-v0.1.0)
+
 This experimental fork of [IrisShaders/Iris](https://github.com/IrisShaders/Iris) pairs with [Darknior/CouchcraftOmega](https://github.com/Darknior/CouchcraftOmega). Each local camera gets its own rendering pipeline and temporal history. The Vulkan changes reuse lookup tables while refreshing texture handles on each draw.
 
 The tested Minecraft 26.3 build uses Iris 1.12.3, Sodium 0.9.4 and Complementary Unbound 5.10.1. See the [build notes and measurements](https://github.com/Darknior/minecraft-lab-batocera/tree/codex/shared-terrain/docs/benchmarks).
