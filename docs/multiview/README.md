@@ -1,5 +1,7 @@
 # Iris resource tests
 
+The optional [Enclosed views add-on](https://github.com/Darknior/CouchcraftOmegaIris/tree/lab-v0.3.0/addons/enclosed-views) passed a local play test with Complementary Unbound 5.10.1. It reduces solar work separately for each enclosed camera. The original shader remains available. The add-on and its generated pack are version-specific and independent of standard launcher updates.
+
 ### Uncapped four-camera follow-up
 
 With the same terrain build and four simultaneous one-minute routes we compared cumulative Iris changes. Each entry is one run. OpenGL used XWayland and Vulkan used native Wayland. FPS cover the complete window, including stalls.
