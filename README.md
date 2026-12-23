@@ -22,9 +22,12 @@ The tested Minecraft 26.3 build uses Iris 1.12.3, Sodium 0.9.4 and Complementary
 
 ![OpenGL and Vulkan split-screen performance and 99th percentile frame times](docs/multiview/iris.png)
 
-**Results depend on the backend.** In the earlier 22-second tests, the OpenGL build with both changes reached 52.21 and 52.39 FPS. Its baselines measured 40.85 and 47.01. Vulkan measured 48.49 against 51.67 and 50.09. The Vulkan P99 improved to 34.19 ms from 36.12 and 36.45 ms. There is no consistent average FPS gain across both backends.
+> [!IMPORTANT]
+> All nine 22-second walks used SDL x11. Reprocessing the original traces reproduced the archived figures. Compare variants within one backend only. Vulkan throughput on XWayland can be constrained by swapchain acquisition even with VSync disabled. The 60-second Vulkan check also used x11. Native Wayland requires a fresh paired test. The shader resource lifetime checks remain independent of this timing issue.
 
-In the separate 60-second release check, the final JAR reached 53.16 and 58.31 FPS on OpenGL and 51.66 FPS on Vulkan. The full-game comparison includes CPU and terrain changes. It cannot isolate Iris alone.
+**Historical results on SDL x11.** In the earlier 22-second tests, the OpenGL build with both changes reached 52.21 and 52.39 FPS. Its baselines measured 40.85 and 47.01. Vulkan measured 48.49 against 51.67 and 50.09. The Vulkan P99 improved to 34.19 ms from 36.12 and 36.45 ms. There is no consistent average FPS gain across both backends.
+
+In the separate 60-second release check, the final JAR reached 53.16 and 58.31 FPS on OpenGL and 51.66 FPS on Vulkan via SDL x11. The full-game comparison includes CPU and terrain changes. It cannot isolate Iris alone.
 
 [Pool tests and measurements](docs/multiview/README.md) · [Full progression and repeat runs](https://github.com/Darknior/CouchcraftOmegaIris/tree/lab-v0.2.0/docs/progression) · [Build the tested pair](https://github.com/Darknior/Bato-Minecraft/tree/v0.2.0/tools/iris)
 

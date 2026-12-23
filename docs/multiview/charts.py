@@ -62,7 +62,7 @@ if Path('backends.csv').exists():
     variants=dict(A='Baseline',B='Shared textures',C='Shared + bindings',D='Baseline repeat',R='Bindings repeat')
     def column(k):return [float(by[i][k]) for i in keys]
     plot('iris.png','Sharing shader resources across four cameras',
-        'Separate 22-second walks   /   32 chunks   /   Complementary Unbound HIGH   /   Same world and route generator',
+        'SDL x11   /   22-second walks   /   32 chunks   /   Complementary Unbound HIGH   /   Compare within each backend',
         [by[i]['backend']+'   ·   '+variants[i[-1]] for i in keys],
         [('Mean FPS   ·   higher is better',green,column('fps')),('P99 frame time   ·   ms, lower is better',gold,column('p99_ms'))],
         'A and D use independent resources. Compare each backend separately. Run-to-run variation is visible in the repeated baseline.')
