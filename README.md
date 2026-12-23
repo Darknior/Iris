@@ -22,8 +22,22 @@ The tested Minecraft 26.3 build uses Iris 1.12.3, Sodium 0.9.4 and Complementary
 
 ![OpenGL and Vulkan split-screen performance and 99th percentile frame times](docs/multiview/iris.png)
 
+### Uncapped four-camera follow-up
+
+With the same terrain build and four simultaneous one-minute routes we compared cumulative Iris changes. Each entry is one run. OpenGL used XWayland and Vulkan used native Wayland. FPS cover the complete window, including stalls.
+
+| Stage | OpenGL FPS | Vulkan FPS | OpenGL P99 ms | Vulkan P99 ms |
+|---|---:|---:|---:|---:|
+| 9 · Staged setup | 55.90 | 60.36 | 30.48 | 29.99 |
+| 10 · Shared textures | 54.65 | 60.26 | 30.00 | 30.57 |
+| 11 · Binding reuse | 49.37 | 64.06 | 35.57 | 25.83 |
+
+The final Vulkan sample had shorter tail intervals while the OpenGL sample regressed. The ordering differs from earlier trials. Repeat before attributing either result to binding reuse. The patch still keeps view-dependent targets private.
+
+[Full series and method](https://github.com/Darknior/CouchcraftOmegaIris/tree/lab-v0.3.0/docs/uncapped)
+
 > [!IMPORTANT]
-> All nine 22-second walks used SDL x11. Reprocessing the original traces reproduced the archived figures. Compare variants within one backend only. Vulkan throughput on XWayland can be constrained by swapchain acquisition even with VSync disabled. The 60-second Vulkan check also used x11. Native Wayland requires a fresh paired test. The shader resource lifetime checks remain independent of this timing issue.
+> All nine 22-second walks used SDL x11. Reprocessing the original traces reproduced the archived figures. Compare variants within one backend only. Vulkan throughput on XWayland can be constrained by swapchain acquisition even with VSync disabled. The 60-second Vulkan check also used x11. See the separate 60-second native retest above. The shader resource lifetime checks remain independent of this timing issue.
 
 **Historical results on SDL x11.** In the earlier 22-second tests, the OpenGL build with both changes reached 52.21 and 52.39 FPS. Its baselines measured 40.85 and 47.01. Vulkan measured 48.49 against 51.67 and 50.09. The Vulkan P99 improved to 34.19 ms from 36.12 and 36.45 ms. There is no consistent average FPS gain across both backends.
 
