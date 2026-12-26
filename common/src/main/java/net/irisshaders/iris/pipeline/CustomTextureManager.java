@@ -1,9 +1,11 @@
 package net.irisshaders.iris.pipeline;
 
+import net.irisshaders.iris.backend.SharedResources;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.irisshaders.iris.Iris;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.irisshaders.iris.gl.texture.TextureAccess;
 import net.irisshaders.iris.gl.texture.TextureType;
 import net.irisshaders.iris.gl.texture.TextureWrapper;
@@ -34,7 +36,11 @@ public class CustomTextureManager {
 	private final Object2ObjectMap<String, TextureAccess> irisCustomTextures = new Object2ObjectOpenHashMap<>();
 	private final TextureAccess noise;
 
-	private final List<NativeImageBackedTexture> ownedTextures = new ArrayList<>();
+	private static final SharedResources<Integer, NativeImageBackedNoiseTexture> NOISE = new SharedResources<>("noise");
+	private static final SharedResources<CustomTextureData.PngData, NativeImageBackedCustomTexture> PNG = new SharedResources<>("png");
+	private final Object device = RenderSystem.getDevice();
+	private final List<CustomTextureData.PngData> images = new ArrayList<>();
+	private Integer noiseSize;
 	private final List<RawTexture> ownedRawTextures = new ArrayList<>();
 
 	public CustomTextureManager(PackDirectives packDirectives,
@@ -67,10 +73,8 @@ public class CustomTextureManager {
 			if (customNoiseTextureData == null) {
 				final int noiseTextureResolution = packDirectives.getNoiseTextureResolution();
 
-				NativeImageBackedNoiseTexture texture = new NativeImageBackedNoiseTexture(noiseTextureResolution);
-				this.ownedTextures.add(texture);
-
-				this.noise = texture;
+				this.noise = NOISE.retain(device, noiseTextureResolution, NativeImageBackedNoiseTexture::new);
+				noiseSize = noiseTextureResolution;
 			} else {
 				try {
 					this.noise = this.createCustomTexture(customNoiseTextureData);
@@ -90,10 +94,9 @@ public class CustomTextureManager {
 	}
 
 	private TextureAccess createCustomTexture(CustomTextureData textureData) throws IOException, IdentifierException {
-		if (textureData instanceof CustomTextureData.PngData) {
-			NativeImageBackedCustomTexture texture = new NativeImageBackedCustomTexture((CustomTextureData.PngData) textureData);
-			ownedTextures.add(texture);
-
+		if (textureData instanceof CustomTextureData.PngData png) {
+			var texture = PNG.retain(device, png, NativeImageBackedCustomTexture::new);
+			images.add(png);
 			return texture;
 		} else if (textureData instanceof CustomTextureData.LightmapMarker) {
 
@@ -183,7 +186,13 @@ public class CustomTextureManager {
 	}
 
 	public void destroy() {
-		ownedTextures.forEach(NativeImageBackedTexture::close);
+		if (noiseSize != null) {
+			NOISE.release(device, noiseSize, (size, value) -> value.close());
+			noiseSize = null;
+		}
+		for (var png : images) PNG.release(device, png, (key, value) -> value.close());
+		images.clear();
 		this.ownedRawTextures.forEach(RawTexture::destroy);
+		this.ownedRawTextures.clear();
 	}
 }
