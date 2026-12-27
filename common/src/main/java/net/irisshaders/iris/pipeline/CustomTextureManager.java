@@ -41,7 +41,8 @@ public class CustomTextureManager {
 	private final Object device = RenderSystem.getDevice();
 	private final List<CustomTextureData.PngData> images = new ArrayList<>();
 	private Integer noiseSize;
-	private final List<RawTexture> ownedRawTextures = new ArrayList<>();
+	private static final SharedResources<CustomTextureData.RawData, RawTexture> RAW = new SharedResources<>("raw");
+	private final List<CustomTextureData.RawData> rawImages = new ArrayList<>();
 
 	public CustomTextureManager(PackDirectives packDirectives,
 		EnumMap<TextureStage, Object2ObjectMap<String, CustomTextureData>> customTextureDataMap,
@@ -93,6 +94,22 @@ public class CustomTextureManager {
 		}
 	}
 
+	// One immutable descriptor per shader pack, reused by all of its views.
+	private static RawTexture uploadRaw(CustomTextureData.RawData data) {
+		return switch (data) {
+			case CustomTextureData.RawData1D d -> upload(d, TextureType.TEXTURE_1D, d.getSizeX(), 0, 0);
+			case CustomTextureData.RawDataRect d -> upload(d, TextureType.TEXTURE_RECTANGLE, d.getSizeX(), d.getSizeY(), 0);
+			case CustomTextureData.RawData2D d -> upload(d, TextureType.TEXTURE_2D, d.getSizeX(), d.getSizeY(), 0);
+			case CustomTextureData.RawData3D d -> upload(d, TextureType.TEXTURE_3D, d.getSizeX(), d.getSizeY(), d.getSizeZ());
+			default -> throw new IllegalArgumentException("Unknown raw texture type");
+		};
+	}
+
+	private static RawTexture upload(CustomTextureData.RawData data, TextureType type, int x, int y, int z) {
+		return new RawTexture(type, x, y, z, data.getInternalFormat(), data.getPixelFormat(),
+			data.getPixelType(), data.getContent(), data.getFilteringData());
+	}
+
 	private TextureAccess createCustomTexture(CustomTextureData textureData) throws IOException, IdentifierException {
 		if (textureData instanceof CustomTextureData.PngData png) {
 			var texture = PNG.retain(device, png, NativeImageBackedCustomTexture::new);
@@ -101,32 +118,9 @@ public class CustomTextureManager {
 		} else if (textureData instanceof CustomTextureData.LightmapMarker) {
 
 			return new TextureWrapper(() -> Minecraft.getInstance().gameRenderer.levelLightmap(), TextureType.TEXTURE_2D);
-		} else if (textureData instanceof CustomTextureData.RawData1D rawData1D) {
-			RawTexture texture = new RawTexture(TextureType.TEXTURE_1D, rawData1D.getSizeX(), 0, 0, rawData1D.getInternalFormat(),
-				rawData1D.getPixelFormat(), rawData1D.getPixelType(), rawData1D.getContent(), rawData1D.getFilteringData());
-			ownedRawTextures.add(texture);
-
-			return texture;
-		} else if (textureData instanceof CustomTextureData.RawDataRect rawDataRect) {
-			RawTexture texture = new RawTexture(TextureType.TEXTURE_RECTANGLE, rawDataRect.getSizeX(), rawDataRect.getSizeY(), 0,
-				rawDataRect.getInternalFormat(), rawDataRect.getPixelFormat(), rawDataRect.getPixelType(), rawDataRect.getContent(),
-				rawDataRect.getFilteringData());
-			ownedRawTextures.add(texture);
-
-			return texture;
-		} else if (textureData instanceof CustomTextureData.RawData2D rawData2D) {
-			RawTexture texture = new RawTexture(TextureType.TEXTURE_2D, rawData2D.getSizeX(), rawData2D.getSizeY(), 0,
-				rawData2D.getInternalFormat(), rawData2D.getPixelFormat(), rawData2D.getPixelType(), rawData2D.getContent(),
-				rawData2D.getFilteringData());
-			ownedRawTextures.add(texture);
-
-			return texture;
-		} else if (textureData instanceof CustomTextureData.RawData3D rawData3D) {
-			RawTexture texture = new RawTexture(TextureType.TEXTURE_3D, rawData3D.getSizeX(), rawData3D.getSizeY(), rawData3D.getSizeZ(),
-				rawData3D.getInternalFormat(), rawData3D.getPixelFormat(), rawData3D.getPixelType(), rawData3D.getContent(),
-				rawData3D.getFilteringData());
-			ownedRawTextures.add(texture);
-
+		} else if (textureData instanceof CustomTextureData.RawData raw) {
+			var texture = RAW.retain(device, raw, CustomTextureManager::uploadRaw);
+			rawImages.add(raw);
 			return texture;
 		} else if (textureData instanceof CustomTextureData.ResourceData resourceData) {
 			String namespace = resourceData.getNamespace();
@@ -192,7 +186,7 @@ public class CustomTextureManager {
 		}
 		for (var png : images) PNG.release(device, png, (key, value) -> value.close());
 		images.clear();
-		this.ownedRawTextures.forEach(RawTexture::destroy);
-		this.ownedRawTextures.clear();
+		for (var raw : rawImages) RAW.release(device, raw, (key, value) -> value.destroy());
+		rawImages.clear();
 	}
 }
