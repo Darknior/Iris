@@ -57,7 +57,7 @@ public class MixinMinecraft_PipelineManagement {
 	 */
 	@Inject(method = "updateLevelInEngines", at = @At("HEAD"))
 	private void iris$resetPipeline(@Nullable ClientLevel level, CallbackInfo ci) {
-		if (Iris.getCurrentDimension() != Iris.lastDimension) {
+		if (!java.util.Objects.equals(Iris.getCurrentDimension(), Iris.lastDimension)) {
 			Iris.logger.info("Reloading pipeline on dimension change: " + Iris.lastDimension + " => " + Iris.getCurrentDimension());
 			// Destroy pipelines when changing dimensions.
 			Iris.getPipelineManager().destroyPipeline();
