@@ -1,9 +1,11 @@
 package net.irisshaders.iris.pipeline;
 
+import net.irisshaders.iris.backend.SharedResources;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.irisshaders.iris.Iris;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.irisshaders.iris.gl.texture.TextureAccess;
 import net.irisshaders.iris.gl.texture.TextureType;
 import net.irisshaders.iris.gl.texture.TextureWrapper;
@@ -34,8 +36,13 @@ public class CustomTextureManager {
 	private final Object2ObjectMap<String, TextureAccess> irisCustomTextures = new Object2ObjectOpenHashMap<>();
 	private final TextureAccess noise;
 
-	private final List<NativeImageBackedTexture> ownedTextures = new ArrayList<>();
-	private final List<RawTexture> ownedRawTextures = new ArrayList<>();
+	private static final SharedResources<Integer, NativeImageBackedNoiseTexture> NOISE = new SharedResources<>("noise");
+	private static final SharedResources<CustomTextureData.PngData, NativeImageBackedCustomTexture> PNG = new SharedResources<>("png");
+	private final Object device = RenderSystem.getDevice();
+	private final List<CustomTextureData.PngData> images = new ArrayList<>();
+	private Integer noiseSize;
+	private static final SharedResources<CustomTextureData.RawData, RawTexture> RAW = new SharedResources<>("raw");
+	private final List<CustomTextureData.RawData> rawImages = new ArrayList<>();
 
 	public CustomTextureManager(PackDirectives packDirectives,
 		EnumMap<TextureStage, Object2ObjectMap<String, CustomTextureData>> customTextureDataMap,
@@ -67,10 +74,8 @@ public class CustomTextureManager {
 			if (customNoiseTextureData == null) {
 				final int noiseTextureResolution = packDirectives.getNoiseTextureResolution();
 
-				NativeImageBackedNoiseTexture texture = new NativeImageBackedNoiseTexture(noiseTextureResolution);
-				this.ownedTextures.add(texture);
-
-				this.noise = texture;
+				this.noise = NOISE.retain(device, noiseTextureResolution, NativeImageBackedNoiseTexture::new);
+				noiseSize = noiseTextureResolution;
 			} else {
 				try {
 					this.noise = this.createCustomTexture(customNoiseTextureData);
@@ -89,41 +94,33 @@ public class CustomTextureManager {
 		}
 	}
 
-	private TextureAccess createCustomTexture(CustomTextureData textureData) throws IOException, IdentifierException {
-		if (textureData instanceof CustomTextureData.PngData) {
-			NativeImageBackedCustomTexture texture = new NativeImageBackedCustomTexture((CustomTextureData.PngData) textureData);
-			ownedTextures.add(texture);
+	// One immutable descriptor per shader pack, reused by all of its views.
+	private static RawTexture uploadRaw(CustomTextureData.RawData data) {
+		return switch (data) {
+			case CustomTextureData.RawData1D d -> upload(d, TextureType.TEXTURE_1D, d.getSizeX(), 0, 0);
+			case CustomTextureData.RawDataRect d -> upload(d, TextureType.TEXTURE_RECTANGLE, d.getSizeX(), d.getSizeY(), 0);
+			case CustomTextureData.RawData2D d -> upload(d, TextureType.TEXTURE_2D, d.getSizeX(), d.getSizeY(), 0);
+			case CustomTextureData.RawData3D d -> upload(d, TextureType.TEXTURE_3D, d.getSizeX(), d.getSizeY(), d.getSizeZ());
+			default -> throw new IllegalArgumentException("Unknown raw texture type");
+		};
+	}
 
+	private static RawTexture upload(CustomTextureData.RawData data, TextureType type, int x, int y, int z) {
+		return new RawTexture(type, x, y, z, data.getInternalFormat(), data.getPixelFormat(),
+			data.getPixelType(), data.getContent(), data.getFilteringData());
+	}
+
+	private TextureAccess createCustomTexture(CustomTextureData textureData) throws IOException, IdentifierException {
+		if (textureData instanceof CustomTextureData.PngData png) {
+			var texture = PNG.retain(device, png, NativeImageBackedCustomTexture::new);
+			images.add(png);
 			return texture;
 		} else if (textureData instanceof CustomTextureData.LightmapMarker) {
 
 			return new TextureWrapper(() -> Minecraft.getInstance().gameRenderer.levelLightmap(), TextureType.TEXTURE_2D);
-		} else if (textureData instanceof CustomTextureData.RawData1D rawData1D) {
-			RawTexture texture = new RawTexture(TextureType.TEXTURE_1D, rawData1D.getSizeX(), 0, 0, rawData1D.getInternalFormat(),
-				rawData1D.getPixelFormat(), rawData1D.getPixelType(), rawData1D.getContent(), rawData1D.getFilteringData());
-			ownedRawTextures.add(texture);
-
-			return texture;
-		} else if (textureData instanceof CustomTextureData.RawDataRect rawDataRect) {
-			RawTexture texture = new RawTexture(TextureType.TEXTURE_RECTANGLE, rawDataRect.getSizeX(), rawDataRect.getSizeY(), 0,
-				rawDataRect.getInternalFormat(), rawDataRect.getPixelFormat(), rawDataRect.getPixelType(), rawDataRect.getContent(),
-				rawDataRect.getFilteringData());
-			ownedRawTextures.add(texture);
-
-			return texture;
-		} else if (textureData instanceof CustomTextureData.RawData2D rawData2D) {
-			RawTexture texture = new RawTexture(TextureType.TEXTURE_2D, rawData2D.getSizeX(), rawData2D.getSizeY(), 0,
-				rawData2D.getInternalFormat(), rawData2D.getPixelFormat(), rawData2D.getPixelType(), rawData2D.getContent(),
-				rawData2D.getFilteringData());
-			ownedRawTextures.add(texture);
-
-			return texture;
-		} else if (textureData instanceof CustomTextureData.RawData3D rawData3D) {
-			RawTexture texture = new RawTexture(TextureType.TEXTURE_3D, rawData3D.getSizeX(), rawData3D.getSizeY(), rawData3D.getSizeZ(),
-				rawData3D.getInternalFormat(), rawData3D.getPixelFormat(), rawData3D.getPixelType(), rawData3D.getContent(),
-				rawData3D.getFilteringData());
-			ownedRawTextures.add(texture);
-
+		} else if (textureData instanceof CustomTextureData.RawData raw) {
+			var texture = RAW.retain(device, raw, CustomTextureManager::uploadRaw);
+			rawImages.add(raw);
 			return texture;
 		} else if (textureData instanceof CustomTextureData.ResourceData resourceData) {
 			String namespace = resourceData.getNamespace();
@@ -183,7 +180,13 @@ public class CustomTextureManager {
 	}
 
 	public void destroy() {
-		ownedTextures.forEach(NativeImageBackedTexture::close);
-		this.ownedRawTextures.forEach(RawTexture::destroy);
+		if (noiseSize != null) {
+			NOISE.release(device, noiseSize, (size, value) -> value.close());
+			noiseSize = null;
+		}
+		for (var png : images) PNG.release(device, png, (key, value) -> value.close());
+		images.clear();
+		for (var raw : rawImages) RAW.release(device, raw, (key, value) -> value.destroy());
+		rawImages.clear();
 	}
 }

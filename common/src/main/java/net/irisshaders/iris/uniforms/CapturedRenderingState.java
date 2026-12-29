@@ -9,7 +9,7 @@ import org.joml.Vector4i;
 
 public class CapturedRenderingState {
 
-	public static final CapturedRenderingState INSTANCE = new CapturedRenderingState();
+	public static CapturedRenderingState INSTANCE = new CapturedRenderingState();
 
 	private static final Vector3d ZERO_VECTOR_3d = new Vector3d();
 
@@ -24,6 +24,7 @@ public class CapturedRenderingState {
 
 	private int currentRenderedEntity = -1;
 	private int currentRenderedItem = -1;
+	private int currentRenderedParticle;
 	private int textureReloadCount = 0;
 
 	private float currentAlphaTest;
@@ -96,6 +97,14 @@ public class CapturedRenderingState {
 
 	public int getCurrentRenderedEntity() {
 		return currentRenderedEntity;
+	}
+
+	public int getCurrentRenderedParticle() {
+		return currentRenderedParticle;
+	}
+
+	public void setCurrentRenderedParticle(int particle) {
+		this.currentRenderedParticle = particle;
 	}
 
 	public int getCurrentRenderedItem() {

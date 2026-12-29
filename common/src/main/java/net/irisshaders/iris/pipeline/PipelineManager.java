@@ -1,6 +1,7 @@
 package net.irisshaders.iris.pipeline;
 
 import net.irisshaders.iris.Iris;
+import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.irisshaders.iris.compat.dh.DHCompat;
 import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
@@ -15,8 +16,58 @@ import java.util.function.Function;
 
 public class PipelineManager {
 	private final Function<NamespacedId, WorldRenderingPipeline> pipelineFactory;
-	private final Map<NamespacedId, WorldRenderingPipeline> pipelinesPerDimension = new HashMap<>();
-	private WorldRenderingPipeline pipeline = new VanillaRenderingPipeline();
+	private final Map<Integer, Map<NamespacedId, WorldRenderingPipeline>> views = new HashMap<>();
+	private final Map<Integer, WorldRenderingPipeline> last = new HashMap<>();
+	private final Map<Integer, CapturedRenderingState> states = new HashMap<>();
+	private int slot;
+	private NamespacedId primaryDimension;
+
+	public static void prepareGuest() {
+		prepareGuestStep(true);
+	}
+
+	public static boolean prepareGuestStep(boolean build) {
+		PipelineManager pm = Iris.getPipelineManager();
+		var pack = Iris.getCurrentPack();
+		if (pm.slot == 0 || pm.primaryDimension == null || pack.isEmpty()) return false;
+		if (!build) {
+			pack.get().getProgramSet(pm.primaryDimension);
+			return true;
+		}
+		var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		if (target == null || target.getDepthTexture() == null) return false;
+		long start = System.nanoTime();
+		pm.preparePipeline(pm.primaryDimension);
+		if (Boolean.getBoolean("couchcraft.traceJoins")) Iris.logger.info("Prepared view {} in {} ms", pm.slot, (System.nanoTime() - start) / 1_000_000);
+		return true;
+	}
+
+	// Minecraft changes the active player on the render thread, including nested scopes.
+	public static void selectView(int slot) {
+		PipelineManager pm = Iris.getPipelineManager();
+		if (slot == pm.slot) return;
+		pm.states.put(pm.slot, CapturedRenderingState.INSTANCE);
+		pm.last.put(pm.slot, pm.pipeline);
+		pm.slot = slot;
+		CapturedRenderingState.INSTANCE = pm.states.computeIfAbsent(slot, k -> new CapturedRenderingState());
+		// Constructing a second vanilla pipeline would reset Sodium’s shared vertex format.
+		pm.pipeline = pm.last.getOrDefault(slot, pm.idle);
+	}
+
+	public static void releaseView(int slot) {
+		PipelineManager pm = Iris.getPipelineManager();
+		if (slot == 0) return;
+		if (pm.slot == slot) selectView(0);
+		pm.last.remove(slot);
+		pm.states.remove(slot);
+		var removed = pm.views.remove(slot);
+		if (removed != null) removed.values().forEach(value -> {
+			Iris.getRenderBackend().resetBindings();
+			value.destroy();
+		});
+	}
+	private final WorldRenderingPipeline idle = new VanillaRenderingPipeline();
+	private WorldRenderingPipeline pipeline = idle;
 	private int versionCounterForSodiumShaderReload = 0;
 
 	public PipelineManager(Function<NamespacedId, WorldRenderingPipeline> pipelineFactory) {
@@ -24,13 +75,18 @@ public class PipelineManager {
 	}
 
 	public WorldRenderingPipeline preparePipeline(NamespacedId currentDimension) {
-		if (!pipelinesPerDimension.containsKey(currentDimension)) {
+		if (slot == 0) primaryDimension = currentDimension;
+		var pipelinesPerDimension = views.computeIfAbsent(slot, ignored -> new HashMap<>());
+		WorldRenderingPipeline cached = pipelinesPerDimension.get(currentDimension);
+		if (cached == null) {
 			SystemTimeUniforms.COUNTER.reset();
 			SystemTimeUniforms.TIMER.reset();
 
 			Iris.logger.info("Creating pipeline for dimension {}", currentDimension);
 			pipeline = pipelineFactory.apply(currentDimension);
 			pipelinesPerDimension.put(currentDimension, pipeline);
+			Iris.logger.info("[Lab] view={} dimension={} pipeline={} state={}", slot, currentDimension,
+				System.identityHashCode(pipeline), System.identityHashCode(CapturedRenderingState.INSTANCE));
 
 			if (WorldRenderingSettings.INSTANCE.isReloadRequired()) {
 				if (Minecraft.getInstance().levelExtractor != null) {
@@ -40,7 +96,7 @@ public class PipelineManager {
 				WorldRenderingSettings.INSTANCE.clearReloadRequired();
 			}
 		} else {
-			pipeline = pipelinesPerDimension.get(currentDimension);
+			pipeline = cached;
 		}
 
 		DHCompat.checkFrame();
@@ -81,13 +137,15 @@ public class PipelineManager {
 	 * @see <a href="https://github.com/IrisShaders/Iris/issues/1330">this GitHub issue</a>
 	 */
 	public void destroyPipeline() {
-		pipelinesPerDimension.forEach((dimensionId, pipeline) -> {
+		views.values().forEach(view -> view.forEach((dimensionId, pipeline) -> {
 			Iris.logger.info("Destroying pipeline {}", dimensionId);
 			Iris.getRenderBackend().resetBindings();
 			pipeline.destroy();
-		});
+		}));
 
-		pipelinesPerDimension.clear();
+		views.clear();
+		primaryDimension = null;
+		last.clear();
 		pipeline = null;
 		versionCounterForSodiumShaderReload++;
 	}

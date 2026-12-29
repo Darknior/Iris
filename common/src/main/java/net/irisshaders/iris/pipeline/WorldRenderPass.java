@@ -21,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
-import java.util.HashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.util.Map;
 
 public class WorldRenderPass extends ForwardingRenderPass {
@@ -31,7 +31,7 @@ public class WorldRenderPass extends ForwardingRenderPass {
 	private final WorldRenderTargets.Phase phase;
 	private final GpuTextureView depth;
 	private final RenderArea area;
-	private final Map<String, Object> resources = new HashMap<>();
+	private final Map<String, Object> resources = new Object2ObjectOpenHashMap<>();
 	private Map<String, Object> uniforms = Map.of();
 	private ColorAttachmentPlan attachmentPlan;
 	private IrisRenderPipeline pipeline;
